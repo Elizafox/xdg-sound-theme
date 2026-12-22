@@ -5,6 +5,8 @@ use std::{env, fs, io, iter};
 
 use crate::{Error, Theme, is_valid_sound_name, metadata::read_metadata, valid_theme_name};
 
+mod desktop;
+
 const FALLBACK: &str = "freedesktop";
 
 /// Result of resolving an event. A disabled sound must remain silent.
@@ -13,7 +15,7 @@ const FALLBACK: &str = "freedesktop";
 pub enum Lookup<T = PathBuf> {
     /// The first matching sound, or its playback handle.
     Found(T),
-    /// An explicit `.disabled` marker stopped the search.
+    /// A `.disabled` marker or desktop event sound setting silenced this event.
     Disabled,
     /// No matching sound was installed.
     NotFound,
@@ -27,6 +29,7 @@ pub enum Lookup<T = PathBuf> {
 #[derive(Clone, Debug)]
 pub struct Resolver {
     theme: String,
+    enabled: bool,
     roots: Vec<PathBuf>,
     locale: String,
     profile: String,
@@ -54,10 +57,39 @@ impl Resolver {
             .unwrap_or_else(|| "C".into());
         Self {
             theme: theme.into(),
+            enabled: true,
             roots,
             locale,
             profile: "stereo".into(),
         }
+    }
+
+    /// Takes a snapshot of the desktop's sound theme and event sound preference.
+    ///
+    /// Uses `XDG_CURRENT_DESKTOP` to select KDE Plasma's `kdeglobals` or
+    /// GNOME's `gsettings` command. Other desktops and systems without
+    /// `GSettings` use GTK 4 and 3 settings files, then `freedesktop`.
+    /// If event sounds are off, [`Self::lookup`] returns [`Lookup::Disabled`].
+    /// Call this again to pick up changes.
+    ///
+    /// # Errors
+    /// Returns an error for invalid settings, read failures or a failed
+    /// desktop query.
+    pub fn from_desktop() -> Result<Self, Error> {
+        desktop::read()
+    }
+
+    /// Whether event sounds are enabled globally. Individual events may
+    /// still be silenced by a `.disabled` marker.
+    #[must_use]
+    pub fn event_sounds_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// Returns the selected theme's directory name, even if it is not installed.
+    #[must_use]
+    pub fn theme_name(&self) -> &str {
+        &self.theme
     }
 
     /// Replaces all search paths with ordered sound directories, each of
@@ -121,6 +153,9 @@ impl Resolver {
         let name = name.as_ref();
         if !is_valid_sound_name(name) {
             return Err(Error::InvalidName(name.into()));
+        }
+        if !self.enabled {
+            return Ok(Lookup::Disabled);
         }
         let locales = sound_locales(&self.locale)?;
         let profiles: &[Option<&str>] = match self.profile.as_str() {
@@ -227,20 +262,36 @@ fn sound_dirs(
     home: Option<&Path>,
     dirs: Option<&OsStr>,
 ) -> Vec<PathBuf> {
-    let user = data_home
+    xdg_dirs(
+        data_home,
+        home,
+        ".local/share",
+        dirs,
+        "/usr/local/share:/usr/share",
+    )
+    .map(|p| p.join("sounds"))
+    .collect()
+}
+
+fn xdg_dirs<'a>(
+    user_dir: Option<&OsStr>,
+    home: Option<&Path>,
+    user_default: &str,
+    dirs: Option<&'a OsStr>,
+    system_default: &'a str,
+) -> impl Iterator<Item = PathBuf> + use<'a> {
+    let user = user_dir
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| {
             home.filter(|p| p.is_absolute())
-                .map(|p| p.join(".local/share"))
+                .map(|p| p.join(user_default))
         });
     let system = dirs
         .filter(|d| !d.is_empty())
-        .unwrap_or_else(|| OsStr::new("/usr/local/share:/usr/share"));
+        .unwrap_or_else(|| OsStr::new(system_default));
     user.into_iter()
         .chain(env::split_paths(system).filter(|p| p.is_absolute()))
-        .map(|p| p.join("sounds"))
-        .collect()
 }
 
 fn sound_locales(locale: &str) -> Result<Vec<&str>, Error> {

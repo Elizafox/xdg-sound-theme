@@ -1,8 +1,8 @@
 //! Resolve and play XDG event sounds.
 //!
 //! Pass a standard [`Event`] or a custom sound name to [`Resolver::lookup`].
-//! The default theme is `freedesktop`. Applications can supply their desktop's
-//! selected theme with [`Resolver::new`].
+//! The default theme is `freedesktop`. Use [`Resolver::from_desktop`] to read
+//! the desktop's sound settings or [`Resolver::new`] to select a theme by name.
 //!
 //! ```
 //! use xdg_sound_theme::{Event, Lookup, Resolver, SoundData};
@@ -38,7 +38,7 @@ pub use resolver::{Lookup, Resolver};
 
 use std::{io, path::PathBuf};
 
-/// Errors while resolving sounds, reading metadata or starting playback.
+/// Errors while reading settings or metadata, resolving sounds or playing audio.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -51,12 +51,19 @@ pub enum Error {
     /// A locale would produce an invalid directory component.
     #[error("invalid locale {0:?}")]
     InvalidLocale(String),
+    /// Desktop sound settings could not be queried or interpreted.
+    #[error("desktop sound settings: {0}")]
+    Desktop(String),
     /// A filesystem operation failed.
     #[error("{path}: {1}", path = .0.display())]
     Io(PathBuf, #[source] io::Error),
     /// A theme index or sound data file was malformed.
     #[error("{path}: {1}", path = .0.display())]
     Metadata(PathBuf, #[source] ParseError),
+    /// The requested linear gain is outside the finite range 0 to 1.
+    #[cfg(feature = "playback")]
+    #[error("volume must be between 0 and 1, got {0}")]
+    InvalidVolume(f32),
     /// The audio output could not be opened.
     #[cfg(feature = "playback")]
     #[error("could not open audio output: {0}")]

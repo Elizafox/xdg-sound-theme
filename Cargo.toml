@@ -1,6 +1,6 @@
 [package]
 name = "xdg-sound-theme"
-version = "0.1.0"
+version = "0.2.0"
 authors = ["Elizabeth Kiara Regina Ashford <elizabeth@elizafox.dev>"]
 edition = "2024"
 description = "Resolve and play event sounds using XDG sound themes"
@@ -15,7 +15,11 @@ default = ["playback"]
 playback = ["dep:rodio"]
 
 [dependencies]
-rodio = { version = "0.23", optional = true, default-features = false, features = ["playback", "vorbis", "wav"] }
+rodio = { version = "0.23", optional = true, default-features = false, features = [
+  "playback",
+  "vorbis",
+  "wav",
+] }
 thiserror = "2"
 
 [dev-dependencies]
