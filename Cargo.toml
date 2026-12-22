@@ -1,0 +1,47 @@
+[package]
+name = "xdg-sound-theme"
+version = "0.1.0"
+authors = ["Elizabeth Kiara Regina Ashford <elizabeth@elizafox.dev>"]
+edition = "2024"
+description = "Resolve and play event sounds using XDG sound themes"
+license = "Unlicense"
+repository = "https://github.com/Elizafox/xdg-sound-theme"
+readme = "README.md"
+keywords = ["xdg", "freedesktop", "audio", "sound-theme", "event-sounds"]
+categories = ["multimedia::audio"]
+
+[features]
+default = ["playback"]
+playback = ["dep:rodio"]
+
+[dependencies]
+rodio = { version = "0.23", optional = true, default-features = false, features = ["playback", "vorbis", "wav"] }
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+unreachable_pub = "deny"
+unused_must_use = "deny"
+
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+bare_urls = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+dbg_macro = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+
+[[example]]
+name = "play"
+required-features = ["playback"]
