@@ -1,3 +1,6 @@
+//! Play overlapping sounds through a shared audio output. A [`Player`] owns
+//! the output, and each [`Playback`] handle controls one sound.
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::{fmt, fs::File, path::Path, time::Duration};

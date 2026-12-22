@@ -1,4 +1,5 @@
-//! Read only the desktop's event sound preferences, once per resolver.
+//! Read the desktop's sound theme and event sound preference when creating
+//! a resolver. Later lookups reuse these settings without querying the desktop.
 
 use std::path::PathBuf;
 use std::{env, fs, io, process::Command};

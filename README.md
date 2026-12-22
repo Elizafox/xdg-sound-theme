@@ -1,10 +1,20 @@
 # xdg-sound-theme
 
-A rust library to resolve and play desktop event sounds using the
-freedesktop.org
+`xdg-sound-theme` is a Rust library for looking up and playing desktop event
+sounds.
+
+Give it an event like `bell-terminal` or `message-new-email`, and it finds the
+matching sound in the user's theme.
+
+The library follows the freedesktop.org
 [Sound Theme](https://specifications.freedesktop.org/sound-theme/latest/) and
 [Sound Naming](https://specifications.freedesktop.org/sound-naming/latest/)
 specifications.
+
+## Playing a sound
+
+This example plays the terminal bell at half gain. It checks the user's
+sound preferences before opening the audio device.
 
 ```rust
 use xdg_sound_theme::{Event, Lookup, Player, Resolver};
@@ -14,6 +24,7 @@ fn main() -> Result<(), xdg_sound_theme::Error> {
     if !resolver.event_sounds_enabled() {
         return Ok(());
     }
+
     let player = Player::open()?;
     player.set_volume(0.5)?;
     if let Lookup::Found(sound) = player.play(&resolver, Event::BellTerminal)? {
@@ -24,47 +35,66 @@ fn main() -> Result<(), xdg_sound_theme::Error> {
 }
 ```
 
-Keep the player open across events. Each sound can finish independently.
-Dropping its handle stops it. Call `detach()` to keep playing in the background
-while the player lives.
+In a long-running application, keep the `Player` open so sounds can overlap.
+Each call that starts a sound returns a `Playback` handle. Dropping the handle
+stops the associated sound. If you want it to finish in the background, call
+`sound.detach()` and keep the player alive.
 
-## Volume
+You can try the same bell from the repository root with the bundled example.
 
-`Player::set_volume` affects current, detached and future sounds on that
-player. `Playback::set_volume` adjusts a single playing sound. Both use
-linear gain from `0.0` (mute) to `1.0` (the default). The gains multiply.
-For a short alert, use `player.play_with_volume(&resolver, event, 0.25)?`
-or `player.play_file_with_volume(path, 0.25)?` to set the level from the
-first sample. Invalid values return `Error::InvalidVolume` and leave the
-previous level unchanged.
+```sh
+cargo run --example play -- bell-terminal - 0.5
+```
 
-Try `cargo run --example play -- dialog-error - 0.5` for the desktop theme
-or replace `-` with a theme name such as `freedesktop`.
+The `-` selects the desktop's theme. Replace it with a theme name such as
+`freedesktop` to try a different one.
 
-## Desktop settings
+### Volume
 
-`Resolver::from_desktop()?` reads the active sound theme and event sound
-preference once. Call it again after the desktop settings change.
-`theme_name()` returns the selected directory name. When event sounds are
-off, both lookup and event playback return `Lookup::Disabled`.
+Use `Player::set_volume` to adjust all sounds on a player, including detached
+sounds and those you start later. Use `Playback::set_volume` to adjust just
+one sound.
 
-- KDE Plasma uses `[Sounds]` in `kdeglobals`, with Plasma 6's default `ocean`.
-- GNOME and Unity query `org.gnome.desktop.sound` using the `gsettings`
-  executable on `PATH`.
-- Other sessions and systems missing the GNOME command or schema use
-  `gtk-4.0/settings.ini`, then `gtk-3.0/settings.ini`, with `freedesktop`
-  as the fallback.
+Both settings use linear gain from `0.0` (mute) to `1.0` (the default).
+The gains multiply, so a player and a sound each set to `0.5` give a combined
+gain of `0.25`. Invalid values return `Error::InvalidVolume` and leave the
+previous setting unchanged.
 
-Session detection uses `XDG_CURRENT_DESKTOP`. Files are checked in the user
-XDG config directory first, then the system config directories.
+For short alerts, you can set the gain from the first sample with
+`player.play_with_volume(&resolver, event, 0.25)?` or, if you already have
+the file path, `player.play_file_with_volume(path, 0.25)?`.
+
+## Choosing a theme
+
+`Resolver::from_desktop()` reads the active theme and whether the user has
+enabled event sounds. Call it again to pick up changes. When event sounds
+are off, both `Resolver::lookup` and `Player::play` return `Lookup::Disabled`.
+
+To choose a theme independently of the desktop settings, use
+`Resolver::new("ocean")` for a named theme or `Resolver::default()` for
+`freedesktop`. You can check the selected theme's directory name with
+`resolver.theme_name()`.
+
+### Desktop settings
+
+The resolver uses `XDG_CURRENT_DESKTOP` to decide where to look for settings.
+
+- On KDE Plasma, it reads the `[Sounds]` section of `kdeglobals` and uses
+  Plasma 6's default theme, `ocean`, if none is set.
+- On GNOME and Unity, it runs `gsettings` from `PATH` to query
+  `org.gnome.desktop.sound`.
+- On other desktops, or if the GNOME command or schema is missing, it checks
+  `gtk-4.0/settings.ini` and then `gtk-3.0/settings.ini`. If neither specifies
+  a theme, it uses `freedesktop`.
+
+For file-based settings, the resolver checks the user's XDG config directory
+before the system config directories.
 
 ## Lookup and metadata
 
-`Resolver::default()` selects `freedesktop`. `Resolver::new("ocean")` selects
-a specific theme. Both skip desktop settings. The resolver searches the user's
-XDG data directory first, then the system directories. It follows parent
-themes, tries `freedesktop` last, then checks unthemed files. It reads the
-filesystem on each call and follows symlinks, so use trusted theme directories.
+Use `Resolver::lookup` to find a sound without playing it. This example looks
+up the new mail sound in the `ocean` theme and prints its path. If the sound
+has a label, it prints the best match for Canadian French (`fr_CA`).
 
 ```rust
 use xdg_sound_theme::{Lookup, Resolver, SoundData};
@@ -86,21 +116,35 @@ fn main() -> Result<(), xdg_sound_theme::Error> {
 }
 ```
 
-Both APIs accept standard events and custom names such as `x-myapp-chime`.
-`Event::ALL` lists all 125 standard names. `Event::CompletionSuccess` uses
-the published spelling `completion-sucess`. To request the spelling used by
-some themes, pass `"completion-success"` directly.
+The resolver searches the selected theme, its parents, and finally
+`freedesktop` before trying unthemed files. It checks the user's XDG data
+directory before the system data directories. Each lookup reads the
+filesystem and follows symlinks, so use trusted sound directories.
 
-`Resolver::theme()` reads the selected theme's first `index.theme`. You can
-also parse UTF-8 strings into `Theme` and `SoundData`. The reader accepts
-themes without a `Comment`, including the installed freedesktop theme.
+`SoundData::for_sound` reads the `.sound` file alongside a sound, if present.
+For details about the theme itself, `resolver.theme()` reads the first
+`index.theme` it finds for the selected theme. You can also parse UTF-8
+strings into `Theme` and `SoundData`. The parser accepts themes that omit
+`Comment`, as the freedesktop theme does.
+
+### Event names
+
+Both `Resolver::lookup` and `Player::play` accept an `Event` or a string,
+including custom names like `x-myapp-chime`. `Event::ALL` lists all 125
+standard events.
+
+`Event::CompletionSuccess` uses the specification's spelling,
+`completion-sucess`. For themes that use `completion-success`, pass
+`"completion-success"` directly.
 
 ## Building
 
-The default `playback` feature uses rodio for PCM WAV and Ogg Vorbis playback.
-On Linux, install pkg-config and the ALSA development headers. Set
-`default-features = false` in your dependency declaration for lookup and
-metadata alone. The tests use a software mixer and require no audio device.
+The default `playback` feature uses rodio to play PCM WAV and Ogg Vorbis
+files. On Linux, you'll need pkg-config and the ALSA development headers.
+The tests use a software mixer, so you can run them without an audio device.
+
+If you only need lookup and metadata, set `default-features = false` in
+your dependency declaration to build without the audio backend.
 
 ## License
 

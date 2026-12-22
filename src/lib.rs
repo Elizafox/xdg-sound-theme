@@ -1,8 +1,12 @@
-//! Resolve and play XDG event sounds.
+//! Look up and play desktop event sounds using XDG sound themes.
 //!
-//! Pass a standard [`Event`] or a custom sound name to [`Resolver::lookup`].
-//! The default theme is `freedesktop`. Use [`Resolver::from_desktop`] to read
-//! the desktop's sound settings or [`Resolver::new`] to select a theme by name.
+//! Start with [`Resolver::from_desktop`] to use the user's theme and respect
+//! their preference for event sounds. To choose a different theme, use
+//! [`Resolver::new`] with a theme name or [`Resolver::default`] for `freedesktop`.
+//!
+//! Pass a standard [`Event`] or a custom name to [`Resolver::lookup`] to find
+//! the sound file. For example, you can look up the terminal bell and read
+//! its display name in the same locale.
 //!
 //! ```
 //! use xdg_sound_theme::{Event, Lookup, Resolver, SoundData};
@@ -10,15 +14,19 @@
 //! let resolver = Resolver::new("ocean").with_locale("fr_CA");
 //! if let Lookup::Found(path) = resolver.lookup(Event::BellTerminal)? {
 //!     println!("{}", path.display());
-//!     if let Some(data) = SoundData::for_sound(&path)? {
-//!         println!("{:?}", data.display_name);
+//!     if let Some(label) = SoundData::for_sound(&path)?.and_then(|d| d.display_name) {
+//!         println!("{}", label.get("fr_CA"));
 //!     }
 //! }
 //! # Ok::<(), xdg_sound_theme::Error>(())
 //! ```
 //!
-//! The default `playback` feature enables audio output. Disable default
-//! features to use resolution and metadata without an audio backend.
+//! If the user has silenced the event, lookup returns [`Lookup::Disabled`].
+//! [`Lookup::NotFound`] means no matching sound was installed.
+//!
+//! To play an event directly, pass the resolver and event to `Player::play`.
+//! The `playback` feature is enabled by default. Turn off default features
+//! if you only need lookup and metadata.
 //!
 //! See the [Sound Theme](https://specifications.freedesktop.org/sound-theme/latest/)
 //! and [Sound Naming](https://specifications.freedesktop.org/sound-naming/latest/)

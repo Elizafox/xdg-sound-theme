@@ -1,3 +1,6 @@
+//! Standard event names and their contexts from the Sound Naming Specification.
+//! Applications can also pass custom names directly to [`crate::Resolver::lookup`].
+
 use std::{fmt, str::FromStr};
 
 /// The five contexts in the Sound Naming Specification.

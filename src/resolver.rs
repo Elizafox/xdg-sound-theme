@@ -1,3 +1,7 @@
+//! Find the sound for an event in the selected theme and its fallbacks.
+//! A `.disabled` marker ends the search so a fallback cannot undo the user's
+//! choice to silence an event.
+
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};

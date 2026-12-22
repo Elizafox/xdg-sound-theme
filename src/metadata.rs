@@ -1,3 +1,6 @@
+//! Read theme details from `index.theme` and individual sound labels from
+//! `.sound` files. Both formats use the same rules for localized text.
+
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 use std::{fs, io, str::FromStr};
